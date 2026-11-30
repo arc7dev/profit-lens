@@ -7,8 +7,21 @@ on:
 
 jobs:
   test:
-    name: PHPUnit
+    name: PHPUnit (PHP ${{ matrix.php }}, WP ${{ matrix.wp }})
     runs-on: ubuntu-latest
+
+    strategy:
+      fail-fast: false
+      matrix:
+        # 8.1 = the version this suite always ran on; 8.6 = newest PHP
+        # (released 19 Nov 2026).
+        php: ['8.1', '8.6']
+        wp: ['latest']
+        include:
+          # WordPress 7.2 release candidate. Remove this entry once 7.2 is
+          # released (8 Dec 2026): 'latest' covers it from then on.
+          - php: '8.6'
+            wp: '7.2-RC3'
 
     services:
       mysql:
@@ -32,7 +45,7 @@ jobs:
       - name: Setup PHP
         uses: shivammathur/setup-php@v2
         with:
-          php-version: '8.1'
+          php-version: ${{ matrix.php }}
           extensions: mysqli, pdo_mysql
           coverage: none
 
@@ -40,14 +53,17 @@ jobs:
         uses: actions/cache@v4
         with:
           path: vendor
-          key: composer-${{ hashFiles('composer.lock') }}
-          restore-keys: composer-
+          key: composer-${{ matrix.php }}-${{ hashFiles('composer.lock') }}
+          restore-keys: composer-${{ matrix.php }}-
 
       - name: Install Composer dependencies
         run: composer install --prefer-dist --no-progress --no-interaction
 
-      - name: Download WordPress (latest)
-        run: curl -sL https://wordpress.org/latest.tar.gz | tar xz -C /tmp
+      - name: Download WordPress (${{ matrix.wp }})
+        run: |
+          if [ "${{ matrix.wp }}" = "latest" ]; then URL=https://wordpress.org/latest.tar.gz; else URL=https://wordpress.org/wordpress-${{ matrix.wp }}.tar.gz; fi
+          curl -sfL "$URL" | tar xz -C /tmp
+          grep -m1 "wp_version =" /tmp/wordpress/wp-includes/version.php
 
       - name: Cache WooCommerce 11.0.1
         uses: actions/cache@v4

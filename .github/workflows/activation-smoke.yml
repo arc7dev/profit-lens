@@ -18,14 +18,21 @@ on:
 
 jobs:
   activate:
-    name: Activate on clean WP (PHP ${{ matrix.php }})
+    name: Activate on clean WP ${{ matrix.wp }} (PHP ${{ matrix.php }})
     runs-on: ubuntu-latest
 
     strategy:
       fail-fast: false
       matrix:
-        # 7.4 = "Requires PHP" in readme.txt; 8.3 = a current host default.
-        php: ['7.4', '8.3']
+        # 7.4 = "Requires PHP" in readme.txt; 8.3 = a current host default;
+        # 8.6 = newest PHP (released 19 Nov 2026).
+        php: ['7.4', '8.3', '8.6']
+        wp: ['latest']
+        include:
+          # WordPress 7.2 release candidate. Remove once 7.2 is released
+          # (8 Dec 2026): 'latest' covers it from then on.
+          - php: '8.6'
+            wp: '7.2-RC3'
 
     services:
       mysql:
@@ -69,9 +76,9 @@ jobs:
             test ! -e "$PKG_DIR/$d" || { echo "::error::$d leaked into package"; exit 1; }
           done
 
-      - name: Install WordPress (latest) + WooCommerce (latest)
+      - name: Install WordPress (${{ matrix.wp }}) + WooCommerce (latest)
         run: |
-          wp core download --path="$WP_DIR" --quiet
+          wp core download --path="$WP_DIR" --version="${{ matrix.wp }}" --quiet
           wp config create --path="$WP_DIR" --dbname=wp --dbuser=wp --dbpass=wp --dbhost=127.0.0.1 --skip-check \
             --extra-php <<'PHP'
           define( 'WP_DEBUG', true );
@@ -106,12 +113,15 @@ jobs:
               exit( 1 );
             }'
 
-      - name: Fail on PHP fatals/warnings from the plugin
+      - name: Fail on PHP fatals/warnings/deprecations from the plugin
         if: always()
         run: |
           LOG="$WP_DIR/wp-content/debug.log"
           if [ -f "$LOG" ]; then cat "$LOG"; fi
-          if [ -f "$LOG" ] && grep -E "PHP (Fatal error|Parse error|Warning)" "$LOG" | grep -q "plugins/profit-lens/"; then
+          # Deprecated too: PHP deprecations are how the next PHP version's
+          # breakage shows up first. Only lines from this plugin count; core
+          # and WooCommerce have their own.
+          if [ -f "$LOG" ] && grep -E "PHP (Fatal error|Parse error|Warning|Deprecated)" "$LOG" | grep -q "plugins/profit-lens/"; then
             echo "::error::PHP errors from profit-lens in debug.log"
             exit 1
           fi
