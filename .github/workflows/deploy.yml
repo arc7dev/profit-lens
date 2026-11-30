@@ -5,6 +5,11 @@ on:
     branches:
       - main
 
+# Shared with wporg-assets.yml so the two never write to SVN at once.
+concurrency:
+  group: wporg-svn
+  cancel-in-progress: false
+
 jobs:
   deploy:
     name: Deploy to WordPress.org SVN

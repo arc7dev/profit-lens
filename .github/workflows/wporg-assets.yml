@@ -1,0 +1,43 @@
+name: Update WordPress.org readme and assets
+
+# Pushes only readme.txt and .wordpress-org/ (banner, icon, screenshots) to
+# the plugin's WordPress.org SVN, without releasing a new version. Use it for
+# changes like bumping "Tested up to" for a new WordPress release, so the
+# listing doesn't show an "untested" warning.
+#
+# The readme is also copied into tags/<Stable tag>, so the listing shows it
+# right away. IGNORE_OTHER_FILES: only readme.txt is compared with SVN trunk;
+# the plugin's code is never touched here (deploy.yml releases code).
+#
+# deploy.yml also runs on every push to main, but stops on its own when the
+# version in profit-lens.php is already tagged in SVN, so a readme-only push
+# never releases anything. The shared concurrency group keeps the two from
+# writing to SVN at the same time.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'readme.txt'
+      - '.wordpress-org/**'
+
+concurrency:
+  group: wporg-svn
+  cancel-in-progress: false
+
+jobs:
+  update:
+    name: Readme and assets to WordPress.org
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: WordPress.org plugin asset/readme update
+        uses: 10up/action-wordpress-plugin-asset-update@2.2.0
+        env:
+          SVN_USERNAME: ${{ secrets.SVN_USERNAME }}
+          SVN_PASSWORD: ${{ secrets.SVN_PASSWORD }}
+          SLUG: profit-lens
+          IGNORE_OTHER_FILES: true
